@@ -1,0 +1,61 @@
+package com.example.yantra.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.yantra.model.Booking
+import com.example.yantra.repository.AuthRepository
+import com.example.yantra.repository.MachineryRepository
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+class BookingViewModel(
+    application: Application
+) : AndroidViewModel(application) {
+
+    private val machineryRepository: MachineryRepository = MachineryRepository()
+    private val authRepository: AuthRepository = AuthRepository(application)
+
+    private val _bookingState = MutableStateFlow<BookingState>(BookingState.Idle)
+    val bookingState: StateFlow<BookingState> = _bookingState.asStateFlow()
+
+    private val userId = authRepository.currentUser?.uid ?: "local_user"
+    
+    val userBookings: StateFlow<List<Booking>> = machineryRepository.getBookingsByUserId(userId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun confirmBooking(machineId: String, machineName: String, rentalType: String, units: Int, totalAmount: Double) {
+        viewModelScope.launch {
+            _bookingState.value = BookingState.Loading
+            
+            val userId = authRepository.currentUser?.uid ?: "local_user"
+            
+            val booking = Booking(
+                id = UUID.randomUUID().toString(),
+                userId = userId,
+                machineryId = machineId,
+                machineryName = machineName,
+                startDate = System.currentTimeMillis(),
+                rentalType = rentalType,
+                quantity = units,
+                totalAmount = totalAmount,
+                status = "Confirmed"
+            )
+
+            val success = machineryRepository.bookMachine(booking)
+            if (success) {
+                _bookingState.value = BookingState.Success
+            } else {
+                _bookingState.value = BookingState.Error("Failed to confirm booking. Please try again.")
+            }
+        }
+    }
+}
+
+sealed class BookingState {
+    object Idle : BookingState()
+    object Loading : BookingState()
+    object Success : BookingState()
+    data class Error(val message: String) : BookingState()
+}

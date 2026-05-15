@@ -1,0 +1,102 @@
+package com.example.yantra.repository
+
+import com.example.yantra.model.Machinery
+import com.example.yantra.model.Booking
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+
+class MachineryRepository(private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()) {
+    
+    fun getNearbyMachinery(): Flow<List<Machinery>> = callbackFlow {
+        val subscription = firestore.collection("machinery")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                
+                val machinery = snapshot?.documents?.mapNotNull { doc ->
+                    doc.toObject(Machinery::class.java)?.copy(id = doc.id)
+                } ?: emptyList()
+                
+                // If the collection is empty, seed it with sample data for the user
+                if (machinery.isEmpty()) {
+                    seedSampleData()
+                }
+                
+                trySend(machinery)
+            }
+        awaitClose { subscription.remove() }
+    }
+
+    private fun seedSampleData() {
+        val sampleData = listOf(
+            Machinery(
+                name = "John Deere 5050 D",
+                category = "Tractor",
+                imageUrl = "https://images.unsplash.com/photo-1594411126745-098522307137?q=80&w=1000&auto=format&fit=crop",
+                pricePerHour = 500.0,
+                pricePerDay = 4000.0,
+                distance = "2.5 km",
+                ownerName = "Rajesh Kumar",
+                lastServiceDate = "15 Oct 2023",
+                conditionRating = 4.5f,
+                description = "Powerful tractor for all farming needs.",
+                latitude = 12.9716,
+                longitude = 77.5946
+            ),
+            Machinery(
+                name = "Kubota Harvester",
+                category = "Harvester",
+                imageUrl = "https://images.unsplash.com/photo-1530260626688-048279320445?q=80&w=1000&auto=format&fit=crop",
+                pricePerHour = 1200.0,
+                pricePerDay = 10000.0,
+                distance = "5.0 km",
+                ownerName = "Suresh Patel",
+                lastServiceDate = "01 Nov 2023",
+                conditionRating = 4.8f,
+                description = "Efficient harvesting for large fields.",
+                latitude = 12.9800,
+                longitude = 77.6000
+            )
+        )
+        sampleData.forEach { firestore.collection("machinery").add(it) }
+    }
+
+    suspend fun getMachineById(id: String): Machinery? {
+        return try {
+            val doc = firestore.collection("machinery").document(id).get().await()
+            doc.toObject(Machinery::class.java)?.copy(id = doc.id)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun bookMachine(booking: Booking): Boolean {
+        return try {
+            firestore.collection("bookings").add(booking).await()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun getBookingsByUserId(userId: String): Flow<List<Booking>> = callbackFlow {
+        val subscription = firestore.collection("bookings")
+            .whereEqualTo("userId", userId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val bookings = snapshot?.documents?.mapNotNull { doc ->
+                    doc.toObject(Booking::class.java)?.copy(id = doc.id)
+                } ?: emptyList()
+                trySend(bookings)
+            }
+        awaitClose { subscription.remove() }
+    }
+}

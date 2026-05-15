@@ -1,0 +1,12 @@
+package com.example.yantra.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+val AgGreen = Color(0xFF2E7D32)
+val AgBrown = Color(0xFF795548)
+val AgEarth = Color(0xFFF1F8E9)
+val AgYellow = Color(0xFFFBC02D)
+
+val DarkGreen = Color(0xFF1B5E20)
+val DarkBrown = Color(0xFF4E342E)
+val LightEarth = Color(0xFFDCEDC8)

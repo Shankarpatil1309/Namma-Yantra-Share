@@ -1,0 +1,161 @@
+package com.example.yantra.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
+
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.yantra.viewmodel.BookingState
+import com.example.yantra.viewmodel.BookingViewModel
+import com.example.yantra.viewmodel.MachineryViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BookingScreen(
+    navController: NavController, 
+    machineId: String,
+    viewModel: BookingViewModel = viewModel(),
+    machineryViewModel: MachineryViewModel = viewModel()
+) {
+    val machine by machineryViewModel.selectedMachine.collectAsState()
+    val bookingState by viewModel.bookingState.collectAsState()
+
+    LaunchedEffect(machineId) {
+        machineryViewModel.loadMachine(machineId)
+    }
+
+    var selectedType by remember { mutableStateOf("Hourly") }
+    var units by remember { mutableStateOf("4") }
+    
+    val pricePerUnit = if (selectedType == "Hourly") {
+        machine?.pricePerHour ?: 500.0
+    } else {
+        machine?.pricePerDay ?: 4000.0
+    }
+    
+    val totalAmount = (units.toDoubleOrNull() ?: 0.0) * pricePerUnit
+
+    LaunchedEffect(bookingState) {
+        if (bookingState is BookingState.Success) {
+            navController.popBackStack()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Book ${machine?.name ?: "Machinery"}") },
+                navigationIcon = {
+                    IconButton(onClick = { navController.popBackStack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .padding(16.dp)
+                .fillMaxSize()
+        ) {
+            if (bookingState is BookingState.Loading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                Text(
+                    text = "Select Rental Type",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = selectedType == "Hourly",
+                        onClick = { selectedType = "Hourly" },
+                        label = { Text("Hourly") }
+                    )
+                    FilterChip(
+                        selected = selectedType == "Daily",
+                        onClick = { selectedType = "Daily" },
+                        label = { Text("Daily") }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = if (selectedType == "Hourly") "Number of Hours" else "Number of Days",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                OutlinedTextField(
+                    value = units,
+                    onValueChange = { units = it },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (bookingState is BookingState.Error) {
+                    Text(
+                        text = (bookingState as BookingState.Error).message,
+                        color = Color.Red,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(text = "Price Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(text = "$units x ₹$pricePerUnit")
+                            Text(text = "₹$totalAmount")
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(text = "Total Payable", fontWeight = FontWeight.Bold)
+                            Text(text = "₹$totalAmount", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Button(
+                    onClick = { 
+                        viewModel.confirmBooking(
+                            machineId = machineId,
+                            machineName = machine?.name ?: "Unknown",
+                            rentalType = selectedType,
+                            units = units.toIntOrNull() ?: 0,
+                            totalAmount = totalAmount
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Text("Confirm Booking", fontSize = 18.sp)
+                }
+            }
+        }
+    }
+}
